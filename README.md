@@ -16,9 +16,12 @@
 │   └── vite.config.ts        dev server 配置（open: false）
 ├── backend/                  FastAPI（Python） 后端
 │   ├── app/routers/resource.py  通用查询/导出/登记/动作接口
+│   ├── app/routers/temporal.py  观测时间精度迁移并行接口（/api/temporal）
+│   ├── app/temporal/            时间精度模型、SQLite 落地、迁移凭据、双版本评估与演练编排
 │   ├── app/services/<key>.py    每个模块独立领域逻辑
 │   ├── app/services/base.py     共享服务骨架
-│   └── app/store.py          内存数据仓库与示例数据
+│   ├── app/store.py          内存数据仓库与示例数据
+│   └── scripts/drill_migration.py  9·15 观测双版本迁移演练脚本
 ├── .gitignore
 └── docker-compose.yml
 ```
@@ -77,3 +80,28 @@ npm run dev
 - 每个业务模块的领域逻辑位于 `backend/app/services/`。
 - 列表接口统一返回 `{ items, total, page, size }`，动作接口统一返回 `{ ok, message }`。
 - 状态流转只允许在 `app/services` 里改，路由层不做业务判断。
+
+## 观测时间精度迁移演练
+
+物种观测的「观测时间」已从日期值升级为保留原日期粒度、并可表达明确时段/时刻的
+结构化数据（`day` / `period` / `minute` 三档精度），SQLite 落地后通过
+`/api/temporal` 与旧 `/api/observation` 接口**并行过渡**：旧接口继续返回
+`"观测时间": "2026-09-15"`。完整设计见 [`backend/TEMPORAL_MIGRATION.md`](backend/TEMPORAL_MIGRATION.md)。
+
+```bash
+make drill          # 运行 9·15 川金丝猴观测双版本场景演练（28 项断言，全部通过时退出码 0）
+make test-backend   # 后端全量测试（90 passed）
+```
+
+演练以固定时钟回放题述场景：保护站迁移旧观测并签发**观测时刻迁移凭据** →
+评估班用日粒度 v1 完成「当天有无观测」核验并确认全天评估、排入下一班全天复查
+（无需等待 14:00 核准）→ 确认与 14:00 补录事务屏障并发到达 →
+同一补录回执重复提交只记一次 → 核准后用 14:00 版本复核「上午是否到过样点」，
+旧日期（精度不足）与 14:00（属下午）**都不能证明上午到达** →
+已签版本快照与数据库触发器双重保证补录不改写原签认，旧关联/当前实体不重复计数。
+
+启动后端后也可直接触发同一演练：
+
+```bash
+curl -X POST http://127.0.0.1:8000/api/temporal/drill/run
+```

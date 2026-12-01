@@ -1,4 +1,4 @@
-import { request } from './client'
+import { fetchJson, request } from './client'
 import { moduleMeta } from '@/data/modules'
 import type { ActionResult, EntryRow, OverviewResult, PageResult } from '@/data/types'
 
@@ -84,4 +84,69 @@ export async function loadReportSummary(reportId: number): Promise<any> {
   const response = await request(`/api/cross/report/${reportId}/summary`)
   if (!response.ok) throw new Error('报告汇总加载失败')
   return await response.json()
+}
+
+// --- 观测时间精度迁移演练 ---
+
+export interface DrillCheck {
+  name: string
+  passed: boolean
+  expected: unknown
+  actual: unknown
+  detail: string
+}
+
+export interface DrillStep {
+  title: string
+  observations: string[]
+}
+
+export interface DrillReport {
+  db_path: string
+  started_at: string
+  finished_at: string
+  passed: boolean
+  thread_errors: string[]
+  steps: DrillStep[]
+  checks: DrillCheck[]
+  outcomes: {
+    credential_id?: string
+    day_assessment_id?: string
+    morning_assessment_id?: string
+    observation_key?: string
+    original_version_id?: string
+    supplement_version_id?: string
+    full_day_schedule_id?: string
+    period_schedule_id?: string
+    legacy_date?: string
+    answers?: Record<string, boolean | string>
+    verdict_lines?: Array<[string, string]>
+  }
+}
+
+export interface TemporalDrillResponse {
+  ok: boolean
+  passed: boolean
+  check_total: number
+  check_passed: number
+  report: DrillReport
+  text: string
+}
+
+export async function runTemporalDrill(): Promise<TemporalDrillResponse> {
+  const response = await request('/api/temporal/drill/run', { method: 'POST' })
+  if (!response.ok) throw new Error('迁移演练执行失败，请确认后端已启动（make backend）')
+  return (await response.json()) as TemporalDrillResponse
+}
+
+export async function loadLegacyObservation(id: number): Promise<EntryRow> {
+  return await fetchJson<EntryRow>(`/api/observation/${id}`)
+}
+
+export async function loadTemporalLegacyProjection(
+  obsKey: string,
+): Promise<{ ok: boolean; legacy: EntryRow }> {
+  return await fetchJson<{ ok: boolean; legacy: EntryRow }>(
+    `/api/temporal/observations/${obsKey}/legacy`,
+  )
 }

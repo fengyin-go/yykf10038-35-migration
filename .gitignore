@@ -88,6 +88,9 @@ desktop.ini
 *.pid
 *.seed
 
+# 观测时间迁移演练的本地数据库与 JSON 报告
+backend/var/
+
 # BEGIN LOCAL BUILD EXCLUSIONS
 **/.git/**
 **/.hg/**
